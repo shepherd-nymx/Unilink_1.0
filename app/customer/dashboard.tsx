@@ -921,11 +921,6 @@ export default function CustomerDashboard() {
       shadowRadius: 12,
       elevation: 4,
     },
-    headerTopRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-    },
     headerActions: {
       flexDirection: 'row',
       gap: 6,
@@ -1112,22 +1107,6 @@ export default function CustomerDashboard() {
     },
     headerTitle: { fontSize: 20, fontWeight: '900', color: '#ffffff', letterSpacing: 0.3, marginTop: 0 },
     headerSubtitle: { fontSize: 10, color: '#00e5ff', marginTop: 2, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' as any },
-    welcomeBadge: {
-      flexDirection: 'row', alignItems: 'center', gap: 6,
-      alignSelf: 'flex-start',
-      paddingHorizontal: 10, paddingVertical: 4,
-      borderRadius: 999,
-      backgroundColor: 'rgba(0,255,136,0.08)',
-      borderWidth: 1,
-      borderColor: 'rgba(0,255,136,0.35)',
-    },
-    welcomeBadgeDot: {
-      width: 6, height: 6, borderRadius: 3,
-      backgroundColor: '#00ff88',
-    },
-    welcomeBadgeText: {
-      fontSize: 9, fontWeight: '800', color: '#00ff88', letterSpacing: 1.2,
-    },
     tutorialBtn: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
       flex: 1,
@@ -1631,13 +1610,7 @@ export default function CustomerDashboard() {
         onShare={handleShare} onTutorial={() => setShowTutorial(true)}
       /> : (
       <View style={styles.header}>
-        <View style={styles.headerTopRow}>
-          <Text style={[styles.logoWordmark, { color: '#00e5ff' }]}>UNILINK</Text>
-          <View style={styles.welcomeBadge}>
-            <View style={styles.welcomeBadgeDot} />
-            <Text style={styles.welcomeBadgeText}>ACTIVE</Text>
-          </View>
-        </View>
+        <Text style={styles.logoWordmark}>UNILINK</Text>
         <View style={styles.headerContent}>
           <Text style={styles.headerTitle} numberOfLines={1} ellipsizeMode="tail">
             Hi, {customerName || fetchedName || 'there'}

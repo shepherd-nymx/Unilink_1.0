@@ -7,10 +7,7 @@ export function CustomerDashboardLightHeader({ name, desktop, copied, onShare, o
   return <View style={[lightDashboard.header, desktop && lightDashboard.headerDesktop]}>
     {!desktop && <Text style={lightDashboard.wordmark}>UniLink</Text>}
     <View style={lightDashboard.heading}>
-      <View style={lightDashboard.greetingRow}>
-        <Text style={[lightDashboard.greeting, !desktop && { fontSize: 22 }]} numberOfLines={1}>Hi, {name}</Text>
-        <View style={lightDashboard.active}><View style={lightDashboard.activeDot}/><Text style={lightDashboard.activeText}>Active</Text></View>
-      </View>
+      <Text style={[lightDashboard.greeting, !desktop && { fontSize: 22 }]} numberOfLines={1}>Hi, {name}</Text>
       <Text style={lightDashboard.subtitle}>What do you need today?</Text>
     </View>
     <View style={[lightDashboard.actions, !desktop && { marginTop: 8, gap: 6 }]}>
@@ -39,12 +36,8 @@ export const lightDashboard = StyleSheet.create({
   headerDesktop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 20, paddingHorizontal: 36, paddingTop: 32, paddingBottom: 22, flexWrap: 'wrap' },
   wordmark: { fontSize: 18, fontWeight: '800', letterSpacing: -0.8, color: '#0057ff', marginBottom: 5 },
   heading: { flexShrink: 1, minWidth: 0 },
-  greetingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  greeting: { color: '#0d1830', fontSize: 32, fontWeight: '800', letterSpacing: -1, flexShrink: 1 },
+  greeting: { color: '#0d1830', fontSize: 32, fontWeight: '800', letterSpacing: -1 },
   subtitle: { color: '#68768d', fontSize: 13, marginTop: 3 },
-  active: { backgroundColor: '#d9fae7', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  activeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#0baa57' },
-  activeText: { color: '#078844', fontSize: 11, fontWeight: '700' },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 12 },
   secondaryActions: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
   secondaryButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, minHeight: 44, borderWidth: 1, borderColor: '#e3eaf5', borderRadius: 12 },
