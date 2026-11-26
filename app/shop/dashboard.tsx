@@ -17,10 +17,11 @@ import {
   RefreshControl,
   Image as RNImage,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { validateUpload } from '@/lib/upload-validation';
 import { loadShopSession, clearShopSession } from '@/lib/shop-session-service';
+import { enableShopReportNotifications, removeShopReportNotifications } from '@/lib/shop-report-notifications';
 import { useHardwareBackExit } from '@/hooks/useHardwareBackExit';
 import { S } from '@/lib/shop-theme';
 import { HistoryTab } from '@/components/shop/HistoryTab';
@@ -68,6 +69,7 @@ type TabKey = 'orders' | 'products' | 'history' | 'analytics' | 'messages' | 'pr
 
 export default function ShopDashboard() {
   const router = useRouter();
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
   useHardwareBackExit();
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const bannerAnim = useRef(new Animated.Value(0)).current;
@@ -80,7 +82,13 @@ export default function ShopDashboard() {
   const [ecocashNumber, setEcocashNumber] = useState<string | null>(null);
   const [ecocashName, setEcocashName] = useState<string | null>(null);
   const [commissionPaid, setCommissionPaid] = useState(0);
-  const [activeTab, setActiveTab] = useState<TabKey>('orders');
+  const [activeTab, setActiveTab] = useState<TabKey>(tab === 'analytics' ? 'analytics' : 'orders');
+  const [enablingReportAlerts, setEnablingReportAlerts] = useState(false);
+  const [reportAlertStatus, setReportAlertStatus] = useState('');
+
+  useEffect(() => {
+    if (tab === 'analytics') setActiveTab('analytics');
+  }, [tab]);
   const [refreshing, setRefreshing] = useState(false);
   const [paynowLoading, setPaynowLoading] = useState(false);
   const [error, setError] = useState('');
@@ -258,7 +266,22 @@ export default function ShopDashboard() {
     setRefreshing(false);
   };
 
+  const enableReportAlerts = async () => {
+    if (!shop || enablingReportAlerts) return;
+    setEnablingReportAlerts(true);
+    setReportAlertStatus('');
+    try {
+      await enableShopReportNotifications(shop.id);
+      setReportAlertStatus('Weekly report alerts are enabled on this device.');
+    } catch (error) {
+      setReportAlertStatus(error instanceof Error ? error.message : 'Could not enable alerts. Try again.');
+    } finally {
+      setEnablingReportAlerts(false);
+    }
+  };
+
   const handleLogout = async () => {
+    if (shop) await removeShopReportNotifications(shop.id).catch(() => {});
     await clearShopSession();
     router.replace('/');
   };
@@ -857,7 +880,26 @@ export default function ShopDashboard() {
 
           {activeTab === 'history' && <HistoryTab orders={orders} />}
 
-          {activeTab === 'analytics' && <AnalyticsTab orders={orders} products={products} commissionRate={commissionRate} commissionDeadline={shop?.commission_deadline} commissionPaid={commissionPaid} ecocashNumber={ecocashNumber} ecocashName={ecocashName} />}
+          {activeTab === 'analytics' && (
+            <>
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={styles.chatLinkCard}
+                onPress={enableReportAlerts}
+                disabled={enablingReportAlerts}
+              >
+                <View style={styles.chatLinkIcon}><Bell size={22} color={S.cyan} /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.chatLinkTitle}>Enable weekly report alerts</Text>
+                  <Text accessibilityLiveRegion="polite" style={styles.chatLinkSub}>
+                    {reportAlertStatus || 'Get a phone notification when your sales report is emailed.'}
+                  </Text>
+                </View>
+                {enablingReportAlerts && <ActivityIndicator size="small" color={S.cyan} />}
+              </TouchableOpacity>
+              <AnalyticsTab orders={orders} products={products} commissionRate={commissionRate} commissionDeadline={shop?.commission_deadline} commissionPaid={commissionPaid} ecocashNumber={ecocashNumber} ecocashName={ecocashName} />
+            </>
+          )}
 
           {activeTab === 'messages' && (
             <TouchableOpacity style={styles.chatLinkCard} onPress={() => router.push('/shop/chat')} activeOpacity={0.8}>

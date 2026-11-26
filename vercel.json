@@ -9,6 +9,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/shop/dashboard",
+      "destination": "/index.html"
+    },
+    {
       "source": "/shop/login",
       "destination": "/index.html"
     },

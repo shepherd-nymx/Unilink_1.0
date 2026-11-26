@@ -92,7 +92,7 @@ function RootNavigator() {
 
         if (currentPath.current.endsWith('/identity-callback') || ['/privacy-policy', '/delete-account'].includes(currentPath.current)) return;
         if (!session) {
-          if (Platform.OS !== 'web' && await loadShopSession()) router.replace('/shop/dashboard');
+          if (Platform.OS !== 'web' && !currentPath.current.startsWith('/shop/') && await loadShopSession()) router.replace('/shop/dashboard');
           return;
         }
 
@@ -116,12 +116,24 @@ function RootNavigator() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
 
+    const openShopReport = async () => {
+      if (await loadShopSession()) router.push({ pathname: '/shop/dashboard', params: { tab: 'analytics' } });
+    };
+    const lastResponse = Notifications.getLastNotificationResponse();
+    if (lastResponse?.notification.request.content.data?.type === 'shop_weekly_report') {
+      Notifications.clearLastNotificationResponse();
+      void openShopReport();
+    }
+
     notificationResponseListener.current =
       Notifications.addNotificationResponseReceivedListener((response) => {
         const data = response.notification.request.content.data as any;
         if (!data) return;
 
-        if (data.type === 'order_status' && data.customerId) {
+        if (data.type === 'shop_weekly_report') {
+          Notifications.clearLastNotificationResponse();
+          void openShopReport();
+        } else if (data.type === 'order_status' && data.customerId) {
           router.push({
             pathname: '/customer/orders',
             params: { customerId: data.customerId },

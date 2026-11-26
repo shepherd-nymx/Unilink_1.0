@@ -36,3 +36,7 @@ verify_jwt = false
 # Meta webhook signatures and a private worker capability are checked in the function.
 [functions.whatsapp-order-bot]
 verify_jwt = false
+
+# Scheduled requests use a private Vault capability. GET exposes only the Web Push public key.
+[functions.shop-weekly-reports]
+verify_jwt = false
