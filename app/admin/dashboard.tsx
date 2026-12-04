@@ -13,6 +13,7 @@ import { useNotifications } from '@/contexts/NotificationContext';
 import { clearUserData } from '@/lib/storage-service';
 import { supabase } from '@/lib/supabase';
 import { A } from '@/lib/admin-theme';
+import { signOutOfDriverContacts } from '@/lib/admin-driver-contacts';
 import { formatDriverRegistrationDate } from '@/lib/driver-registration-date';
 
 type StatItem = { label: string; value: number | null; icon: typeof Users; color: string; dimColor: string };
@@ -178,7 +179,7 @@ export default function AdminDashboard() {
           <Text style={{ fontSize: 13, color: A.textSub, marginTop: 2 }}>Manage users and deliveries</Text>
         </View>
         <TouchableOpacity
-          onPress={() => { clearUserData(); router.replace('/'); }}
+          onPress={() => { void signOutOfDriverContacts().catch(() => {}); clearUserData(); router.replace('/'); }}
           style={{
             width: 40, height: 40, borderRadius: 10, backgroundColor: A.redDim,
             borderWidth: 1, borderColor: A.red, justifyContent: 'center', alignItems: 'center',

@@ -16,6 +16,7 @@ import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { ArrowLeft, Plus, Truck, CreditCard as Edit2, CreditCard, Trash2, CircleCheck as CheckCircle, Circle as XCircle, School, Key, RefreshCw, ShieldCheck, ShieldAlert, Ban, Calendar, Clock, MessageCircle } from 'lucide-react-native';
 import { A } from '@/lib/admin-theme';
+import { getDriverContactToken } from '@/lib/admin-driver-contacts';
 import { formatDriverRegistrationDate } from '@/lib/driver-registration-date';
 import { normalizeWhatsAppNumber } from '@/lib/whatsapp-number';
 import { ConnectionBadge } from '@/components/ConnectionBadge';
@@ -23,7 +24,6 @@ import { ConnectionBadge } from '@/components/ConnectionBadge';
 type Driver = {
   id: string;
   phone_number: string;
-  whatsapp_number: string | null;
   full_name: string;
   location: string;
   current_key: string | null;
@@ -52,6 +52,8 @@ type Driver = {
 export default function ManageDrivers() {
   const router = useRouter();
   const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [driverContacts, setDriverContacts] = useState<Record<string, string>>({});
+  const [contactAccess, setContactAccess] = useState<'loading' | 'granted' | 'sign-in' | 'error'>('loading');
   const [universities, setUniversities] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedUniversityFilter, setSelectedUniversityFilter] = useState<string>('');
   const [loading, setLoading] = useState(true);
@@ -136,7 +138,28 @@ export default function ManageDrivers() {
       const { data, error: dbError } = await query;
 
       if (dbError) throw dbError;
-      setDrivers(data || []);
+      const rows = data || [];
+      setDrivers(rows);
+      const token = getDriverContactToken();
+      if (!token) {
+        setDriverContacts({});
+        setContactAccess('sign-in');
+        return;
+      }
+      const { data: contacts, error: contactError } = await supabase.rpc('driver_application_whatsapp', {
+        p_token: token,
+        p_driver_ids: rows.map(driver => driver.id),
+      });
+      if (getDriverContactToken() !== token) return;
+      if (contactError) {
+        setDriverContacts({});
+        setContactAccess(contactError.code === '42501' ? 'sign-in' : 'error');
+        return;
+      }
+      setDriverContacts(Object.fromEntries((contacts ?? []).map(
+        (contact: { driver_id: string; whatsapp_number: string }) => [contact.driver_id, contact.whatsapp_number]
+      )));
+      setContactAccess('granted');
     } catch (err: any) {
       setError(err.message || 'Failed to load drivers');
     } finally {
@@ -746,7 +769,7 @@ export default function ManageDrivers() {
             {filteredDrivers.map(driver => {
               const isExpired = driver.key_expires_at && new Date(driver.key_expires_at) < new Date();
               const isPending = driver.approval_status === 'pending';
-              const whatsapp = normalizeWhatsAppNumber(driver.whatsapp_number ?? '');
+              const whatsapp = normalizeWhatsAppNumber(driverContacts[driver.id] ?? '');
               const canShareKey = driver.approval_status === 'approved' && !driver.suspended
                 && Boolean(driver.current_key && driver.key_expires_at) && !isExpired;
               const accentColor = getCardBorderColor(driver.approval_status);
@@ -817,9 +840,19 @@ export default function ManageDrivers() {
                         <Text style={{ fontSize: 12, color: A.textSub }}>
                           Registered {formatDriverRegistrationDate(driver.created_at)}
                         </Text>
-                        <Text style={{ fontSize: 12, color: A.textSub }}>
-                          WhatsApp: {whatsapp ?? (driver.whatsapp_number ? `${driver.whatsapp_number} (country code required)` : 'Not provided')}
-                        </Text>
+                        {contactAccess === 'granted' && (
+                          <Text style={{ fontSize: 12, color: A.textSub }}>WhatsApp: {whatsapp ?? 'Not provided during registration'}</Text>
+                        )}
+                        {contactAccess === 'sign-in' && (
+                          <TouchableOpacity accessibilityRole="button" onPress={() => router.replace('/admin/login')}>
+                            <Text style={{ fontSize: 12, color: A.cyan }}>Sign in again to view WhatsApp</Text>
+                          </TouchableOpacity>
+                        )}
+                        {contactAccess === 'error' && (
+                          <TouchableOpacity accessibilityRole="button" onPress={loadDrivers}>
+                            <Text style={{ fontSize: 12, color: A.red }}>Could not load WhatsApp. Retry</Text>
+                          </TouchableOpacity>
+                        )}
                         {driver.email && (
                           <Text style={{ fontSize: 12, color: A.textSub }}>Email: {driver.email}</Text>
                         )}

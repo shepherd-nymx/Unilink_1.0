@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase';
 import { ArrowLeft, User, Lock, ShieldCheck, Zap, LogIn } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { saveUserData } from '@/lib/storage-service';
+import { saveDriverContactToken } from '@/lib/admin-driver-contacts';
 
 const LoginBody = Platform.OS === 'web' ? Animated.View : View;
 
@@ -58,9 +59,10 @@ export default function AdminLogin() {
       await supabase.auth.signOut().catch(() => {});
 
       const { data, error: dbError } = await supabase
-        .rpc('verify_admin_login', { p_username: username, p_password: password }).maybeSingle() as { data: { id: string; username: string } | null; error: any };
+        .rpc('sign_in_for_driver_contacts', { p_username: username, p_password: password }).maybeSingle() as { data: { id: string; username: string; contact_token: string } | null; error: any };
       if (dbError) throw dbError;
       if (!data) { setError('Invalid username or password'); setLoading(false); return; }
+      saveDriverContactToken(data.contact_token);
       saveUserData({ id: data.id, type: 'admin' });
       router.replace({ pathname: '/admin/dashboard', params: { adminId: data.id, adminUsername: data.username } });
     } catch (err: any) {

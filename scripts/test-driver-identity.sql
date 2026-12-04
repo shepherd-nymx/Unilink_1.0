@@ -24,7 +24,8 @@ begin
  result:=public.complete_driver_identity_profile('Test Driver','+263-test-'||left(uid::text,12),'Test address','TEST-ID',path,loc,null,'walking',null,null,ver,true,'+263 (77) 123-4567');
  if result->>'approval_status'<>'pending' then raise exception 'Application bypassed approval'; end if;
  if exists(select 1 from public.drivers where id=(result->>'id')::uuid and (current_key is not null or key_expires_at is not null or is_available is distinct from false)) then raise exception 'Pending driver got access credentials'; end if;
- if (select whatsapp_number from public.drivers where id=(result->>'id')::uuid) is distinct from '+263771234567' then raise exception 'Normalized WhatsApp number not stored'; end if;
+ if (select whatsapp_number from identity_private.driver_application_contacts where driver_id=(result->>'id')::uuid) is distinct from '+263771234567' then raise exception 'Normalized WhatsApp number not stored privately'; end if;
+ if exists(select 1 from public.drivers where id=(result->>'id')::uuid and whatsapp_number is not null) or result ? 'whatsapp_number' then raise exception 'Private WhatsApp number exposed in a public profile'; end if;
  if result ? 'current_key' then raise exception 'RPC exposed monthly key'; end if;
  again:=public.complete_driver_identity_profile('Changed Name','+263-unused','Test address','TEST-ID',path,loc,null,'walking',null,null,ver,true,'+263 (77) 123-4567');
  if again->>'id'<>result->>'id' then raise exception 'Retry created duplicate'; end if;
