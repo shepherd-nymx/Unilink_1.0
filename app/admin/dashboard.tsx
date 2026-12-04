@@ -1,8 +1,8 @@
 import PageSkeleton from '@/components/PageSkeleton';
 import { SkeletonBlock } from '@/components/Skeleton';
-import { useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, Animated, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, ScrollView, Animated } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useHardwareBackExit } from '@/hooks/useHardwareBackExit';
 import {
   LogOut, Users, Truck, Package, UserCog, ShoppingBag, School, ChevronRight, Star,
@@ -13,9 +13,12 @@ import { useNotifications } from '@/contexts/NotificationContext';
 import { clearUserData } from '@/lib/storage-service';
 import { supabase } from '@/lib/supabase';
 import { A } from '@/lib/admin-theme';
+import { signOutOfDriverContacts } from '@/lib/admin-driver-contacts';
+import { formatDriverRegistrationDate } from '@/lib/driver-registration-date';
 
 type StatItem = { label: string; value: number | null; icon: typeof Users; color: string; dimColor: string };
 type AlertItem = { message: string; route: string; color: string; dimColor: string };
+type DriverRequest = { id: string; full_name: string; created_at: string | null };
 type Stats = {
   customers: number | null; activeShops: number | null; activeDrivers: number | null;
   eligibleDrivers: number | null; ordersToday: number | null; expiredSubs: number | null;
@@ -36,6 +39,9 @@ export default function AdminDashboard() {
   const [statsLoading, setStatsLoading] = useState(true);
   const [incompleteShops, setIncompleteShops] = useState<number | null>(null);
   const [expiredDrivers, setExpiredDrivers] = useState<number | null>(null);
+  const [driverRequests, setDriverRequests] = useState<DriverRequest[]>([]);
+  const [pendingDrivers, setPendingDrivers] = useState<number | null>(null);
+  const [driverRequestsError, setDriverRequestsError] = useState(false);
 
   useEffect(() => {
     requestNotificationPermission();
@@ -43,14 +49,9 @@ export default function AdminDashboard() {
       Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }),
       Animated.timing(slideAnim, { toValue: 0, duration: 500, useNativeDriver: true }),
     ]).start();
-    // A stale auth session from another portal makes every count read as 0.
-    (async () => {
-      await supabase.auth.signOut().catch(() => {});
-      loadStats();
-    })();
   }, []);
 
-  const loadStats = async () => {
+  const loadStats = useCallback(async () => {
     setStatsLoading(true);
     try {
       const todayStart = new Date();
@@ -60,7 +61,7 @@ export default function AdminDashboard() {
       const [
         customersRes, activeShopsRes, activeDriversRes, eligibleDriversRes,
         ordersTodayRes, expiredSubsRes, incompleteShopsRes, expiredDriversRes,
-        commissionRes,
+        commissionRes, driverRequestsRes,
       ] = await Promise.all([
         supabase.from('customers').select('*', { count: 'exact', head: true }),
         supabase.from('shops').select('*', { count: 'exact', head: true }).eq('status', 'active'),
@@ -74,6 +75,8 @@ export default function AdminDashboard() {
           .or('location_verified.is.null,location_verified.eq.false'),
         supabase.from('drivers').select('*', { count: 'exact', head: true }).eq('subscription_status', 'expired'),
         supabase.from('shops').select('commission_deadline, commission_paid').eq('status', 'active'),
+        supabase.from('drivers').select('id, full_name, created_at', { count: 'exact' })
+          .eq('approval_status', 'pending').order('created_at', { ascending: false, nullsFirst: false }).limit(5),
       ]);
 
       const now = new Date().toISOString();
@@ -91,11 +94,24 @@ export default function AdminDashboard() {
       });
       setIncompleteShops(incompleteShopsRes.count ?? 0);
       setExpiredDrivers(expiredDriversRes.count ?? 0);
+      setDriverRequests(driverRequestsRes.data ?? []);
+      setPendingDrivers(driverRequestsRes.count);
+      setDriverRequestsError(Boolean(driverRequestsRes.error));
     } catch {
+      setDriverRequestsError(true);
     } finally {
       setStatsLoading(false);
     }
-  };
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    let focused = true;
+    // A stale auth session from another portal can hide admin records.
+    void supabase.auth.signOut().catch(() => {}).then(() => {
+      if (focused) void loadStats();
+    });
+    return () => { focused = false; };
+  }, [loadStats]));
 
   const statItems: StatItem[] = [
     { label: 'Total Customers', value: stats.customers, icon: Users, color: A.cyan, dimColor: A.cyanDim },
@@ -163,7 +179,7 @@ export default function AdminDashboard() {
           <Text style={{ fontSize: 13, color: A.textSub, marginTop: 2 }}>Manage users and deliveries</Text>
         </View>
         <TouchableOpacity
-          onPress={() => { clearUserData(); router.replace('/'); }}
+          onPress={() => { void signOutOfDriverContacts().catch(() => {}); clearUserData(); router.replace('/'); }}
           style={{
             width: 40, height: 40, borderRadius: 10, backgroundColor: A.redDim,
             borderWidth: 1, borderColor: A.red, justifyContent: 'center', alignItems: 'center',
@@ -177,6 +193,35 @@ export default function AdminDashboard() {
         <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/admin/whatsapp-bot')} style={{padding:16,margin:16,backgroundColor:'#128c7e',borderRadius:12}}><Text style={{color:'#fff',fontWeight:'700'}}>WhatsApp ordering bot</Text></TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/admin/delivery-pricing')} style={{padding:16,margin:16,backgroundColor:'#1a73e8',borderRadius:12}}><Text style={{color:'#fff',fontWeight:'700'}}>Delivery pricing &amp; quote requests</Text></TouchableOpacity>
         <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }], gap: 12 }}>
+          <View style={{ backgroundColor: A.card, borderWidth: 1, borderColor: A.border, borderRadius: 12, padding: 14, gap: 10 }}>
+            <Text style={{ color: A.text, fontSize: 16, fontWeight: '700' }}>Driver registration requests</Text>
+            {statsLoading ? (
+              <SkeletonBlock width={160} height={16} style={{ backgroundColor: A.border }} />
+            ) : driverRequestsError ? (
+              <Text style={{ color: A.red }}>Could not load driver registration requests.</Text>
+            ) : pendingDrivers === 0 ? (
+              <Text style={{ color: A.textSub }}>No pending applications</Text>
+            ) : (
+              <>
+                <Text style={{ color: A.amber, fontWeight: '600' }}>{pendingDrivers} pending</Text>
+                {driverRequests.map(request => (
+                  <View key={request.id} style={{ borderTopWidth: 1, borderTopColor: A.border, paddingTop: 8 }}>
+                    <Text style={{ color: A.text, fontWeight: '600' }}>{request.full_name}</Text>
+                    <Text style={{ color: A.textSub, fontSize: 12 }}>Registered {formatDriverRegistrationDate(request.created_at)}</Text>
+                  </View>
+                ))}
+              </>
+            )}
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => router.push('/admin/drivers')}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingVertical: 4 }}
+            >
+              <Text style={{ color: A.cyan, fontWeight: '700' }}>Review applications</Text>
+              <ChevronRight size={16} color={A.cyan} />
+            </TouchableOpacity>
+          </View>
+
           <View>
             <Text
               style={{

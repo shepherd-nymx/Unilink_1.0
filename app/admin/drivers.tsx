@@ -7,14 +7,18 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
+  Linking,
   Modal,
   Animated,
   Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { ArrowLeft, Plus, Truck, CreditCard as Edit2, CreditCard, Trash2, CircleCheck as CheckCircle, Circle as XCircle, School, Key, RefreshCw, ShieldCheck, ShieldAlert, Ban, Calendar, Clock } from 'lucide-react-native';
+import { ArrowLeft, Plus, Truck, CreditCard as Edit2, CreditCard, Trash2, CircleCheck as CheckCircle, Circle as XCircle, School, Key, RefreshCw, ShieldCheck, ShieldAlert, Ban, Calendar, Clock, MessageCircle } from 'lucide-react-native';
 import { A } from '@/lib/admin-theme';
+import { getDriverContactToken } from '@/lib/admin-driver-contacts';
+import { formatDriverRegistrationDate } from '@/lib/driver-registration-date';
+import { normalizeWhatsAppNumber } from '@/lib/whatsapp-number';
 import { ConnectionBadge } from '@/components/ConnectionBadge';
 
 type Driver = {
@@ -27,7 +31,7 @@ type Driver = {
   is_available: boolean;
   delivery_type: string | string[];
   payment_methods: string[];
-  created_at: string;
+  created_at: string | null;
   approval_status: 'pending' | 'approved' | 'rejected';
   email?: string;
   address?: string;
@@ -48,6 +52,8 @@ type Driver = {
 export default function ManageDrivers() {
   const router = useRouter();
   const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [driverContacts, setDriverContacts] = useState<Record<string, string>>({});
+  const [contactAccess, setContactAccess] = useState<'loading' | 'granted' | 'sign-in' | 'error'>('loading');
   const [universities, setUniversities] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedUniversityFilter, setSelectedUniversityFilter] = useState<string>('');
   const [loading, setLoading] = useState(true);
@@ -123,7 +129,7 @@ export default function ManageDrivers() {
       let query = supabase
         .from('drivers')
         .select('*, subscription_status, subscription_start, subscription_expiry, suspended, suspended_at, universities!drivers_university_id_fkey(name)')
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false, nullsFirst: false });
 
       if (selectedUniversityFilter) {
         query = query.eq('university_id', selectedUniversityFilter);
@@ -132,7 +138,28 @@ export default function ManageDrivers() {
       const { data, error: dbError } = await query;
 
       if (dbError) throw dbError;
-      setDrivers(data || []);
+      const rows = data || [];
+      setDrivers(rows);
+      const token = getDriverContactToken();
+      if (!token) {
+        setDriverContacts({});
+        setContactAccess('sign-in');
+        return;
+      }
+      const { data: contacts, error: contactError } = await supabase.rpc('driver_application_whatsapp', {
+        p_token: token,
+        p_driver_ids: rows.map(driver => driver.id),
+      });
+      if (getDriverContactToken() !== token) return;
+      if (contactError) {
+        setDriverContacts({});
+        setContactAccess(contactError.code === '42501' ? 'sign-in' : 'error');
+        return;
+      }
+      setDriverContacts(Object.fromEntries((contacts ?? []).map(
+        (contact: { driver_id: string; whatsapp_number: string }) => [contact.driver_id, contact.whatsapp_number]
+      )));
+      setContactAccess('granted');
     } catch (err: any) {
       setError(err.message || 'Failed to load drivers');
     } finally {
@@ -302,7 +329,7 @@ export default function ManageDrivers() {
       const expiresAt = new Date();
       expiresAt.setMonth(expiresAt.getMonth() + 1);
 
-      const { error: dbError } = await supabase
+      const { data, error: dbError } = await supabase
         .from('drivers')
         .update({
           approval_status: 'approved',
@@ -313,12 +340,20 @@ export default function ManageDrivers() {
           subscription_start: new Date().toISOString(),
           subscription_expiry: expiresAt.toISOString(),
         })
-        .eq('id', driverToApprove.id);
+        .eq('id', driverToApprove.id)
+        .eq('approval_status', 'pending')
+        .select('id')
+        .maybeSingle();
 
       if (dbError) throw dbError;
 
       setShowApprovalModal(false);
       setDriverToApprove(null);
+      if (!data) {
+        setError('This application is no longer pending. Check its latest status.');
+      } else {
+        setActiveTab('approved');
+      }
       loadDrivers();
     } catch (err: any) {
       setError(err.message || 'Failed to approve driver');
@@ -337,24 +372,51 @@ export default function ManageDrivers() {
     setError('');
 
     try {
-      const { error: dbError } = await supabase
+      const { data, error: dbError } = await supabase
         .from('drivers')
         .update({
           approval_status: 'rejected',
           rejection_reason: rejectionReason,
         })
-        .eq('id', driverToApprove.id);
+        .eq('id', driverToApprove.id)
+        .eq('approval_status', 'pending')
+        .select('id')
+        .maybeSingle();
 
       if (dbError) throw dbError;
 
       setShowApprovalModal(false);
       setDriverToApprove(null);
+      if (!data) {
+        setError('This application is no longer pending. Check its latest status.');
+      }
       setRejectionReason('');
       loadDrivers();
     } catch (err: any) {
       setError(err.message || 'Failed to reject driver');
     } finally {
       setApproving(false);
+    }
+  };
+
+  const openApprovalMessage = async (driver: Driver, whatsapp: string) => {
+    if (!driver.current_key || !driver.key_expires_at || new Date(driver.key_expires_at) <= new Date()) {
+      setError('Renew the driver’s monthly key before sharing it.');
+      return;
+    }
+
+    const message = [
+      `Hi ${driver.full_name}, your UniLink driver application has been approved.`,
+      `Monthly key: ${driver.current_key}`,
+      `Key expiry: ${formatDriverRegistrationDate(driver.key_expires_at)}`,
+      `Sign in at https://www.unilinkbase.com/driver/login using your registered phone number (${driver.phone_number}) and this key. Please keep your key private.`,
+    ].join('\n\n');
+
+    try {
+      setError('');
+      await Linking.openURL(`https://wa.me/${whatsapp.slice(1)}?text=${encodeURIComponent(message)}`);
+    } catch {
+      setError('Could not open WhatsApp. Please try again.');
     }
   };
 
@@ -707,6 +769,9 @@ export default function ManageDrivers() {
             {filteredDrivers.map(driver => {
               const isExpired = driver.key_expires_at && new Date(driver.key_expires_at) < new Date();
               const isPending = driver.approval_status === 'pending';
+              const whatsapp = normalizeWhatsAppNumber(driverContacts[driver.id] ?? '');
+              const canShareKey = driver.approval_status === 'approved' && !driver.suspended
+                && Boolean(driver.current_key && driver.key_expires_at) && !isExpired;
               const accentColor = getCardBorderColor(driver.approval_status);
               const subStatus = getSubStatus(driver);
               const daysRemaining = getDaysRemaining(driver);
@@ -772,6 +837,22 @@ export default function ManageDrivers() {
 
                       {/* Details */}
                       <View style={{ marginTop: 10, gap: 4 }}>
+                        <Text style={{ fontSize: 12, color: A.textSub }}>
+                          Registered {formatDriverRegistrationDate(driver.created_at)}
+                        </Text>
+                        {contactAccess === 'granted' && (
+                          <Text style={{ fontSize: 12, color: A.textSub }}>WhatsApp: {whatsapp ?? 'Not provided during registration'}</Text>
+                        )}
+                        {contactAccess === 'sign-in' && (
+                          <TouchableOpacity accessibilityRole="button" onPress={() => router.replace('/admin/login')}>
+                            <Text style={{ fontSize: 12, color: A.cyan }}>Sign in again to view WhatsApp</Text>
+                          </TouchableOpacity>
+                        )}
+                        {contactAccess === 'error' && (
+                          <TouchableOpacity accessibilityRole="button" onPress={loadDrivers}>
+                            <Text style={{ fontSize: 12, color: A.red }}>Could not load WhatsApp. Retry</Text>
+                          </TouchableOpacity>
+                        )}
                         {driver.email && (
                           <Text style={{ fontSize: 12, color: A.textSub }}>Email: {driver.email}</Text>
                         )}
@@ -846,6 +927,17 @@ export default function ManageDrivers() {
                           </View>
                         )}
                       </View>
+
+                      {canShareKey && whatsapp && (
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          style={{ marginTop: 10, backgroundColor: A.greenDim, borderWidth: 1, borderColor: A.green, padding: 10, borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                          onPress={() => void openApprovalMessage(driver, whatsapp)}
+                        >
+                          <MessageCircle size={16} color={A.green} />
+                          <Text style={{ color: A.green, fontSize: 13, fontWeight: '700' }}>Share approval &amp; key via WhatsApp</Text>
+                        </TouchableOpacity>
+                      )}
 
                       {/* Pending approval actions */}
                       {isPending && (

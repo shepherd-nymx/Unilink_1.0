@@ -3,6 +3,7 @@ import PageSkeleton from '@/components/PageSkeleton';
 import { CustomerIdentityButtons } from '@/components/CustomerIdentityButtons';
 import { verifiedCustomerIdentity } from '@/lib/customer-identity';
 import { driverIdentityProfile } from '@/lib/driver-identity';
+import { normalizeWhatsAppNumber } from '@/lib/whatsapp-number';
 import { SkeletonField } from '@/components/Skeleton';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -50,6 +51,7 @@ export default function DriverRegister() {
 
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
   const [email, setEmail] = useState('');
   const [address, setAddress] = useState('');
   const [nationalId, setNationalId] = useState('');
@@ -153,6 +155,11 @@ export default function DriverRegister() {
       setError('Please fill in all required fields, including email');
       return;
     }
+    const whatsapp = normalizeWhatsAppNumber(whatsappNumber);
+    if (!whatsapp) {
+      setError('Enter your WhatsApp number with a country code, for example +263771234567.');
+      return;
+    }
     const emailTrim = email.trim().toLowerCase();
     const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim);
     if (!emailOk) {
@@ -223,6 +230,7 @@ export default function DriverRegister() {
         p_custom_location:universityId==='other'?customLocation.trim():null, p_delivery_type:deliveryType,
         p_vehicle_type:deliveryType==='vehicle'?vehicleType:null, p_vehicle_registration:deliveryType==='vehicle'?vehicleRegistration:null,
         p_terms_version:termsVersion,p_accept_terms:accepted,
+        p_whatsapp_number: whatsapp,
       });
       if (insertError) throw insertError;
       if (emailTrim && driver) {
@@ -348,6 +356,19 @@ export default function DriverRegister() {
               placeholder="+263..."
               keyboardType="phone-pad"
               fieldName="phone"
+              focusedField={focusedField}
+              setFocusedField={setFocusedField}
+            />
+
+            <InputField
+              icon={<Phone size={16} color={TEXT_MUTED} />}
+              label="WhatsApp Number (with country code)"
+              required
+              value={whatsappNumber}
+              onChangeText={setWhatsappNumber}
+              placeholder="+263771234567"
+              keyboardType="phone-pad"
+              fieldName="whatsapp"
               focusedField={focusedField}
               setFocusedField={setFocusedField}
             />
