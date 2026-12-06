@@ -182,6 +182,7 @@ export default function CustomerDashboard() {
   const [showTutorial, setShowTutorial] = useState(false);
   const [showWelcomeGuide, setShowWelcomeGuide] = useState(true);
   const [fetchedName, setFetchedName] = useState<string | null>(null);
+  const [registeredLocation, setRegisteredLocation] = useState<string | null>(null);
   const [showScrollHint, setShowScrollHint] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -214,7 +215,7 @@ export default function CustomerDashboard() {
     const name = customerName || fetchedName || 'UniLink customer';
     const location = confirmedLocation?.address
       || (customerCoords ? `${customerCoords.latitude.toFixed(6)}, ${customerCoords.longitude.toFixed(6)}` : 'Location not set');
-    const message = `Hello UniLink 👋\n\nI would like to place an order.\n\nName: ${name}\nLocation: ${location}\n\nItems:\n${whatsAppItems.trim() || 'Please add the items I want'}\n\nSent from the UniLink customer portal.`;
+    const message = `Hello UniLink 👋\n\nI would like to place an order.\n\nName: ${name}\nRegistered location: ${registeredLocation || 'Not set'}\nDelivery location: ${location}\n\nItems:\n${whatsAppItems.trim() || 'Please add the items I want'}\n\nSent from the UniLink customer portal.`;
     const url = `https://wa.me/263782627990?text=${encodeURIComponent(message)}`;
     Linking.openURL(url).catch(() => {});
     setShowWhatsAppOrder(false);
@@ -345,13 +346,22 @@ export default function CustomerDashboard() {
     try {
       const { data, error: dbError } = await supabase
         .from('customers')
-        .select('latitude, longitude, full_name')
+        .select('latitude, longitude, full_name, university_id')
         .eq('id', customerId!)
         .single();
 
       if (dbError) throw dbError;
 
       if (data?.full_name) setFetchedName(data.full_name);
+
+      if (data?.university_id) {
+        const { data: university } = await supabase
+          .from('universities')
+          .select('name')
+          .eq('id', data.university_id)
+          .maybeSingle();
+        if (university?.name) setRegisteredLocation(university.name);
+      }
 
       if (data?.latitude && data?.longitude) {
         setCustomerCoords({
@@ -2164,7 +2174,7 @@ export default function CustomerDashboard() {
               }}
             />
             <Text style={{ color: colors.textTertiary, fontSize: 12, marginTop: 8 }}>
-              Your name and saved delivery location will be included automatically.
+              Your name, registered location and saved delivery location will be included automatically.
             </Text>
             <TouchableOpacity
               onPress={sendWhatsAppOrder}
