@@ -184,6 +184,8 @@ export default function CustomerDashboard() {
   const [showScrollHint, setShowScrollHint] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showWhatsAppOrder, setShowWhatsAppOrder] = useState(false);
+  const [whatsAppItems, setWhatsAppItems] = useState('');
   const [shopUpdatesBaseline, setShopUpdatesBaseline] = useState(0);
   const scrollHintAnim = useRef(new Animated.Value(0)).current;
   const scrollHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -197,6 +199,24 @@ export default function CustomerDashboard() {
       return;
     }
     setShowShareModal(true);
+  };
+
+  const openWhatsAppOrder = () => {
+    const defaultItems = customItems
+      .map(item => `${item.quantity} × ${item.name}`)
+      .join('\n');
+    setWhatsAppItems(defaultItems);
+    setShowWhatsAppOrder(true);
+  };
+
+  const sendWhatsAppOrder = () => {
+    const name = customerName || fetchedName || 'UniLink customer';
+    const location = confirmedLocation?.address
+      || (customerCoords ? `${customerCoords.latitude.toFixed(6)}, ${customerCoords.longitude.toFixed(6)}` : 'Location not set');
+    const message = `Hello UniLink 👋\n\nI would like to place an order.\n\nName: ${name}\nLocation: ${location}\n\nItems:\n${whatsAppItems.trim() || 'Please add the items I want'}\n\nSent from the UniLink customer portal.`;
+    const url = `https://wa.me/263782627990?text=${encodeURIComponent(message)}`;
+    Linking.openURL(url).catch(() => {});
+    setShowWhatsAppOrder(false);
   };
 
   const shareViaWhatsApp = () => {
@@ -2078,6 +2098,84 @@ export default function CustomerDashboard() {
           <ChevronDown size={15} color="#fff" strokeWidth={2.5} />
         </Animated.View>
       )}
+
+      <TouchableOpacity
+        onPress={openWhatsAppOrder}
+        activeOpacity={0.88}
+        accessibilityLabel="Order directly on WhatsApp"
+        style={{
+          position: 'absolute',
+          right: 18,
+          bottom: desktopLight ? 82 : 92,
+          zIndex: 50,
+          width: 58,
+          height: 58,
+          borderRadius: 29,
+          backgroundColor: '#25D366',
+          alignItems: 'center',
+          justifyContent: 'center',
+          shadowColor: '#000',
+          shadowOpacity: 0.24,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: 8,
+        }}
+      >
+        <MessageCircle size={29} color="#fff" fill="#fff" />
+      </TouchableOpacity>
+
+      <Modal
+        visible={showWhatsAppOrder}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowWhatsAppOrder(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { paddingBottom: 24 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+              <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: '#25D366', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+                <MessageCircle size={22} color="#fff" fill="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle}>Order on WhatsApp</Text>
+                <Text style={styles.modalSubtitle}>Send your order directly to UniLink</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowWhatsAppOrder(false)} accessibilityLabel="Close WhatsApp order">
+                <X size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={{ color: colors.textSecondary, marginTop: 14, marginBottom: 6, fontWeight: '600' }}>Items you want</Text>
+            <TextInput
+              value={whatsAppItems}
+              onChangeText={setWhatsAppItems}
+              multiline
+              placeholder={'Example:\n2 × Bread\n1 × Milk'}
+              placeholderTextColor={colors.textTertiary}
+              style={{
+                minHeight: 130,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 14,
+                padding: 14,
+                color: colors.text,
+                backgroundColor: colors.inputBackground,
+                textAlignVertical: 'top',
+              }}
+            />
+            <Text style={{ color: colors.textTertiary, fontSize: 12, marginTop: 8 }}>
+              Your name and saved delivery location will be included automatically.
+            </Text>
+            <TouchableOpacity
+              onPress={sendWhatsAppOrder}
+              activeOpacity={0.88}
+              style={{ marginTop: 18, minHeight: 52, borderRadius: 14, backgroundColor: '#25D366', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}
+            >
+              <MessageCircle size={20} color="#fff" fill="#fff" />
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>Open WhatsApp</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <CustomerNavigation dashboard customerId={customerId || undefined} customerName={customerName || fetchedName || undefined}
         desktopSidebar={desktopLight} notice={notificationDot} shopUpdatesBaseline={shopUpdatesBaseline}
