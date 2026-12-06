@@ -22,6 +22,7 @@ import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { LogOut, ShoppingCart, ShoppingBag, Car, User, CircleAlert as AlertCircle, History, ChevronDown, ChevronUp, Plus, X, Package, Search, Star, CircleCheck as CheckCircle, Camera, Image as ImageIcon, MessageCircle, Circle as HelpCircle, Bell, Truck, CreditCard, Share2, Mail, Link2, Smartphone, Home, ChevronRight, Sparkles } from 'lucide-react-native';
 import { Share as RNShare } from 'react-native';
+import { FontAwesome } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -2121,7 +2122,7 @@ export default function CustomerDashboard() {
           elevation: 8,
         }}
       >
-        <MessageCircle size={29} color="#fff" fill="#fff" />
+        <FontAwesome name="whatsapp" size={31} color="#fff" />
       </TouchableOpacity>
 
       <Modal
@@ -2134,7 +2135,7 @@ export default function CustomerDashboard() {
           <View style={[styles.modalContent, { paddingBottom: 24 }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
               <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: '#25D366', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
-                <MessageCircle size={22} color="#fff" fill="#fff" />
+                <FontAwesome name="whatsapp" size={23} color="#fff" />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.modalTitle}>Order on WhatsApp</Text>
@@ -2170,7 +2171,7 @@ export default function CustomerDashboard() {
               activeOpacity={0.88}
               style={{ marginTop: 18, minHeight: 52, borderRadius: 14, backgroundColor: '#25D366', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}
             >
-              <MessageCircle size={20} color="#fff" fill="#fff" />
+              <FontAwesome name="whatsapp" size={21} color="#fff" />
               <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>Open WhatsApp</Text>
             </TouchableOpacity>
           </View>
